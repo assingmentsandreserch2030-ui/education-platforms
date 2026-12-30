@@ -1,0 +1,62 @@
+/*
+ * Upstream hides these labels with display: none, which leaves the cancel
+ * button, having no aria-label, without an accessible name.
+ */
+@container (max-width: 400px) {
+  .h5p-theme .h5p-confirmation-dialog-buttons span {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+}
+
+/* Upstream removed this shadow in h5p-php-library 8703485d. */
+.h5p-confirmation-dialog-popup {
+  box-shadow: 0 0 6px 6px rgba(10, 10, 10, 0.3);
+}
+
+/*
+ * Upstream's relative-color background-color contains var(), so browsers
+ * without relative color syntax drop it at computed-value time and render
+ * a transparent backdrop instead of falling back to the earlier rgba().
+ */
+@supports not (color: hsl(from red h s l)) {
+  .h5p-confirmation-dialog-background,
+  .throbber-wrapper {
+    background-color: rgba(44, 44, 44, 0.9);
+  }
+
+  .h5p-theme .h5p-confirmation-dialog-background {
+    background-color: rgba(0, 0, 0, 0.85);
+  }
+
+  /* Separate rule: browsers without :has() drop a whole selector list. */
+  .h5p-content:has(.h5p-theme) .h5p-popup-dialog {
+    background-color: rgba(0, 0, 0, 0.85);
+  }
+}
+
+/* h5p-tooltip.js sets viewport coordinates on this element. */
+.h5p-tooltip {
+  position: fixed;
+}
+
+html.h5p-iframe .h5p-content {
+  /*
+   * Upstream's line-height: 1.5em computes to 24px here, which larger content
+   * text inherits, so its wrapped lines overlap.
+   */
+  line-height: 1.5;
+
+  /*
+   * Chromium's text autosizer applies Android's font-size setting in WebView and
+   * skips text whose text-size-adjust is not auto.
+   */
+  /* stylelint-disable-next-line property-no-vendor-prefix -- upstream sets the prefixed property too */
+  -webkit-text-size-adjust: auto;
+  text-size-adjust: auto;
+}

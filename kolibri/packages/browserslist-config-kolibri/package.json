@@ -1,0 +1,17 @@
+{
+  "name": "browserslist-config-kolibri",
+  "version": "0.21.0",
+  "description": "Browsers list configuration for Kolibri",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/learningequality/kolibri.git",
+    "directory": "packages/browserslist-config-kolibri"
+  },
+  "author": "Learning Equality",
+  "license": "MIT",
+  "private": false,
+  "devDependencies": {
+    "core-js-compat": "catalog:"
+  }
+}

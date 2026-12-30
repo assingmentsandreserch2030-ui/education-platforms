@@ -1,0 +1,18 @@
+{
+    "name": "kolibri-html5-viewer-plugin",
+    "description": "HTML5 Viewer Plugin for Kolibri",
+    "private": true,
+    "version": "0.0.1",
+    "dependencies": {
+        "kolibri": "workspace:*",
+        "kolibri-common": "workspace:*",
+        "kolibri-sandbox": "workspace:*",
+        "kolibri-viewer": "workspace:*",
+        "kolibri-zip": "workspace:*",
+        "lodash": "catalog:"
+    },
+    "devDependencies": {
+        "kolibri-plugin-data": "workspace:*",
+        "xhr-mock": "catalog:"
+    }
+}

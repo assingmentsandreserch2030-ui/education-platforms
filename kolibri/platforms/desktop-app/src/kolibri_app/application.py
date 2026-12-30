@@ -1,0 +1,332 @@
+import atexit
+import os
+import time
+import webbrowser
+from urllib.parse import urlencode
+
+import wx
+
+from kolibri.utils.conf import KOLIBRI_HOME
+from kolibri.utils.conf import OPTIONS
+from kolibri.utils.server import get_local_origin
+from kolibri_app.constants import APP_NAME
+from kolibri_app.constants import APP_USER_SUFFIX
+from kolibri_app.constants import WINDOWS
+from kolibri_app.logger import logging
+from kolibri_app.view import KolibriView
+from kolibri_app.webview_location import LastPage
+
+if WINDOWS:
+    import ctypes
+
+    import win32con
+    import win32gui
+
+    from kolibri_app.i18n import kolibri_language
+    from kolibri_app.i18n import windows_display_language
+    from kolibri_app.server_manager_windows import WindowsServerManager as ServerManager
+    from kolibri_app.windows.taskbar_icon import KolibriTaskBarIcon
+    from kolibri_app.windows_registry import get_installer_language
+    from kolibri_app.windows_registry import is_webview2_installed
+else:
+    from kolibri.core.device.utils import app_initialize_url
+    from kolibri_app.server_manager_posix import PosixKolibriProcess as ServerManager
+
+STATE_FILE = f"app_state{APP_USER_SUFFIX}.json"
+
+# Custom Windows message for showing UI
+WM_SHOW_KOLIBRI_UI = win32con.WM_USER + 1 if WINDOWS else None
+RELAUNCH_REFUSED = 1
+
+INSTANCE_RETRY_SECONDS = 0.5
+INSTANCE_REPLY_TIMEOUT_MS = 1000
+INSTANCE_EXIT_TIMEOUT = 60
+
+
+def _show_running_instance_ui():
+    hwnd = win32gui.FindWindow(None, f"{APP_NAME}_IPC_Window")
+    if not hwnd:
+        return False
+    reply = ctypes.c_size_t()
+    sent = ctypes.windll.user32.SendMessageTimeoutW(
+        hwnd,
+        WM_SHOW_KOLIBRI_UI,
+        0,
+        0,
+        win32con.SMTO_ABORTIFHUNG,
+        INSTANCE_REPLY_TIMEOUT_MS,
+        ctypes.byref(reply),
+    )
+    return bool(sent) and reply.value != RELAUNCH_REFUSED
+
+
+def _display_language_locale():
+    display_language = windows_display_language()
+    if not display_language:
+        return None
+    # wxLocale reports a language it cannot set with wxLogWarning, which wxLogGui
+    # shows as a dialog.
+    no_log = wx.LogNull()
+    try:
+        # A non-empty locale name reaches wxUILocale::UseLocaleName, which parses
+        # it as a BCP 47 tag (wxWidgets 3.3 intl.cpp, wxLocale::Init).
+        return wx.Locale(display_language, display_language, display_language)
+    finally:
+        del no_log
+
+
+def _claim_single_instance(instance_name):
+    """Return this instance's checker, or None if another instance is still running."""
+    deadline = time.monotonic() + INSTANCE_EXIT_TIMEOUT
+    while True:
+        checker = wx.SingleInstanceChecker(instance_name)
+        if not checker.IsAnotherRunning():
+            return checker
+        # IsAnotherRunning is fixed when the mutex is opened, and an open handle
+        # keeps the mutex alive after the other instance exits.
+        del checker
+        if not WINDOWS:
+            return None
+        if _show_running_instance_ui():
+            logging.info("Sent show UI message to existing instance")
+            return None
+        if time.monotonic() > deadline:
+            logging.error("The running instance neither showed its UI nor exited")
+            return None
+        time.sleep(INSTANCE_RETRY_SECONDS)
+
+
+class KolibriApp(wx.App):
+    def __init__(self, tray_only=False):
+        self.tray_only = tray_only
+        self.closing = False
+        self.hidden_window = None  # IPC window for single-instance messaging
+        self.server_start_timer = None  # Timer to show "server starting" notifications
+        super(KolibriApp, self).__init__()
+
+    def OnInit(self):
+        """
+        Start your UI and app run loop here.
+        """
+
+        self.SetAppName(APP_NAME)
+
+        self._checker = _claim_single_instance(f"{APP_NAME}_{wx.GetUserId()}")
+        if self._checker is None:
+            return False
+
+        # We are the first/only instance
+        if WINDOWS:
+            # wxWidgets 3.3 passes the current wxUILocale to WebView2 as its
+            # language, which is "C" unless the app selects a locale.
+            self.locale = _display_language_locale()
+            self.task_bar_icon = KolibriTaskBarIcon(self)
+            # Create a hidden window to receive messages
+            self.create_hidden_window()
+
+        self.windows = []
+        self.kolibri_url = None
+        self.last_page = LastPage(os.path.join(KOLIBRI_HOME, STATE_FILE))
+
+        self.server_manager = ServerManager(self)
+
+        # Only create main window if not in tray-only mode and WebView2 is available
+        if not self.tray_only:
+            if WINDOWS and not is_webview2_installed():
+                logging.info(
+                    "WebView2 not available, browser will open when server is ready"
+                )
+            else:
+                self.create_kolibri_window()
+
+        atexit.register(self.cleanup_on_exit)
+        self.start_server()
+
+        return True
+
+    def create_hidden_window(self):
+        """Create a hidden window to receive IPC messages on Windows."""
+        # Create a hidden frame for IPC
+        self.hidden_window = wx.Frame(None, -1, f"{APP_NAME}_IPC_Window")
+        self.hidden_window.Show(False)
+
+        # Allow lower-privilege processes to send WM_SHOW_KOLIBRI_UI to this window.
+        # This is necessary to prevent "Access is denied" errors,
+        # when the main process is running with elevated privileges.
+        ctypes.windll.user32.ChangeWindowMessageFilterEx(
+            self.hidden_window.GetHandle(), WM_SHOW_KOLIBRI_UI, 1, None
+        )
+
+        # Replace the window's default message handler with our custom one
+        win32gui.SetWindowLong(
+            self.hidden_window.GetHandle(), win32con.GWL_WNDPROC, self._ipc_wndproc
+        )
+
+    def _ipc_wndproc(self, hwnd, msg, wparam, lparam):
+        """Let new instances ask this one to show its UI."""
+        if msg == WM_SHOW_KOLIBRI_UI:
+            if self.closing:
+                return RELAUNCH_REFUSED
+            wx.CallAfter(self.on_relaunch)
+            return 0
+        return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
+
+    def on_relaunch(self):
+        """Handle the user launching the app again while it is running."""
+        # Relaunching is how the user gets a lost tray icon back.
+        self.task_bar_icon.restore_icon()
+        self.show_or_create_ui()
+
+    def show_or_create_ui(self):
+        """Show existing UI window or create a new one."""
+        if self.windows and self.windows[0]:
+            # We have an existing window, handle it
+            main_window = self.windows[0]
+            view = main_window.view
+
+            # If window is minimized, make it non-minimized.
+            if view.IsIconized():
+                view.Iconize(False)
+
+            # If the window is closed, show it.
+            if not view.IsShown():
+                view.Show()
+
+            # Use the "wx.STAY_ON_TOP" to forcefully bring the window to the foreground
+            style = view.GetWindowStyle()
+            view.SetWindowStyle(style | wx.STAY_ON_TOP)
+            view.Raise()
+            view.SetWindowStyle(style)
+        else:
+            # No window exists, create one
+            if self.kolibri_url:
+                # Server is ready, create window with URL
+                self.create_kolibri_window(url=self.kolibri_url)
+            else:
+                # Server not ready yet, create window with loading screen
+                self.create_kolibri_window()
+
+    @property
+    def view(self):
+        if self.windows:
+            return self.windows[0]
+        return None
+
+    def start_server(self):
+        """Start the server and show notification if on Windows."""
+        if WINDOWS:
+            # Show "server starting" notification immediately
+            self.task_bar_icon.notify_server_starting()
+
+            # Set up a timer to show the notification again if server takes too long
+            self.server_start_timer = wx.Timer(self)
+            self.Bind(wx.EVT_TIMER, self.on_server_start_timer, self.server_start_timer)
+            self.server_start_timer.Start(5000)
+
+        self.server_manager.start()
+
+    def on_server_start_timer(self, event):
+        """Called periodically while server is starting."""
+        # Only show notification again if server is still not ready
+        if WINDOWS and not self.kolibri_url:
+            self.task_bar_icon.notify_server_starting()
+
+    def shutdown(self):
+        """Shutdown the server."""
+        if self.server_start_timer:
+            self.server_start_timer.Stop()
+            self.server_start_timer = None
+
+        self.server_manager.shutdown()
+
+    def cleanup_on_exit(self):
+        """Cleanup function called on app exit."""
+        self.shutdown()
+
+    def create_kolibri_window(self, url=None):
+        # On Windows, check if WebView2 is available
+        if WINDOWS and not is_webview2_installed():
+            # WebView2 not available, open in browser instead
+            if url:
+                webbrowser.open(url)
+            elif self.kolibri_url:
+                webbrowser.open(self.kolibri_url)
+            else:
+                logging.warning(
+                    "Cannot open UI: WebView2 not available and no URL ready yet"
+                )
+            return None
+
+        window = KolibriView(self, url=url)
+
+        self.windows.append(window)
+        window.show()
+        return window
+
+    def should_load_url(self, url):
+        if (
+            url is not None
+            and url.startswith("http")
+            and not self.last_page.is_on_served_host(url)
+        ):
+            webbrowser.open(url)
+            return False
+
+        return True
+
+    def load_kolibri(self, listen_port, root_url=None):
+        if self.server_start_timer:
+            self.server_start_timer.Stop()
+            self.server_start_timer = None
+
+        # activate app mode
+        next_url = self.last_page.next_url
+        if next_url is None and WINDOWS:
+            language = kolibri_language(
+                OPTIONS["Deployment"]["LANGUAGES"], get_installer_language()
+            )
+            if language:
+                next_url = f"/{language}/"
+
+        if root_url:
+            # On Windows, root_url is provided by the server process, and
+            # always carries an auth_token query parameter
+            final_url = (
+                f"{root_url}&{urlencode({'next': next_url})}" if next_url else root_url
+            )
+        else:
+            # On other platforms, we construct the URL ourselves
+            final_url = get_local_origin(listen_port) + app_initialize_url(
+                auth_token=self.server_manager.auth_token, next_url=next_url
+            )
+        self.kolibri_url = final_url
+        self.last_page.served_at(final_url)
+        logging.info(f"Loading Kolibri at: {self.last_page.origin}")
+
+        # Show notification that server is ready
+        if WINDOWS:
+            self.task_bar_icon.notify_server_ready(final_url)
+
+        # Handle UI loading based on WebView2 availability
+        if self.view:
+            # We have a WebView window, load URL in it
+            wx.CallAfter(self.view.load_url, final_url)
+        elif not self.tray_only:
+            # Not in tray-only mode but no view (likely WebView2 unavailable), open in browser
+            if WINDOWS and not is_webview2_installed():
+                logging.info("WebView2 not available, opening in browser")
+                webbrowser.open(final_url)
+            else:
+                logging.info("No main window available to load URL")
+        else:
+            logging.info("Running in tray-only mode, URL ready for when UI is opened")
+
+    def notify_server_failed(self):
+        """Called when server fails to start."""
+        if self.server_start_timer:
+            self.server_start_timer.Stop()
+            self.server_start_timer = None
+
+        # Show failure notification
+        if WINDOWS:
+            self.task_bar_icon.notify_server_failed()

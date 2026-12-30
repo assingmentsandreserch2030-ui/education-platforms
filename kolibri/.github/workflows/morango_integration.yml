@@ -1,0 +1,94 @@
+name: Morango Integration Tests
+on:
+  schedule:
+    - cron: '0 0 * * 0'
+  pull_request:
+    branches:
+      - develop
+      - release-*
+    paths:
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/morango_integration.yml'
+      - 'kolibri/core/auth/**/*.py'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  # Skips setuptools_scm's `git archive` file listing; see Makefile.
+  SETUPTOOLS_SCM_IGNORE_VCS_ROOTS: ${{ github.workspace }}
+jobs:
+  morango_integration_tests_sqlite:
+    name: Morango Integration Tests with SQLite
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      INTEGRATION_TEST: 'true'
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          uv sync --group test --python ${{ matrix.python-version }}
+          uv pip install -e .
+      - name: Test with pytest
+        run: uv run pytest kolibri/core/auth/test/test_morango_integration.py
+  morango_integration_tests_postgres:
+    name: Morango Integration Tests with PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      INTEGRATION_TEST: 'true'
+    services:
+      # Label used to access the service container
+      postgres:
+        # Docker Hub image
+        image: postgres:16
+        # Provide the password for postgres
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        # Set health checks to wait until postgres has started
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+        ports:
+          # Maps tcp port 5432 on service container to the host
+          - 5432:5432
+        # Discarded at job end, so durability buys nothing and every COMMIT
+        # would otherwise cost an fsync.
+        command: >-
+          -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Install Python 3.10
+        run: uv python install 3.10
+      - name: Install dependencies
+        run: uv sync --group test --extra postgres --python 3.10
+      - name: Test with pytest
+        run: uv run pytest kolibri/core/auth/test/test_morango_integration.py
+        env:
+          KOLIBRI_DATABASE_ENGINE: postgres
+          KOLIBRI_DATABASE_USER: postgres
+          KOLIBRI_DATABASE_NAME: test
+          KOLIBRI_DATABASE_HOST: localhost
+          KOLIBRI_DATABASE_PASSWORD: postgres
+          KOLIBRI_DATABASE_PORT: "5432"

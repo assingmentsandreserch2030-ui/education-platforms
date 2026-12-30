@@ -1,0 +1,245 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: kolibri\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-09 12:24-0400\n"
+"PO-Revision-Date: 2026-11-19 20:56\n"
+"Last-Translator: Learning Equality <dev@learningequality.org>\n"
+"Language-Team: Italian\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Crowdin-Project: kolibri\n"
+"X-Crowdin-Project-ID: 201933\n"
+"X-Crowdin-Language: it\n"
+"X-Crowdin-File: /release/desktop_app.po\n"
+"X-Crowdin-File-ID: 5227\n"
+
+#: src/kolibri_app/about_dialog.py:21
+msgid "About Kolibri"
+msgstr "Informazioni su Kolibri"
+
+#: src/kolibri_app/about_dialog.py:40
+#, python-format
+msgid "App version: %(version)s"
+msgstr "Versione dell'applicazione: %(version)s"
+
+#: src/kolibri_app/about_dialog.py:42
+#, python-format
+msgid "Kolibri version: %(version)s"
+msgstr "Versione di Kolibri: %(version)s"
+
+#: src/kolibri_app/about_dialog.py:45 src/kolibri_app/view.py:278
+msgid "Documentation"
+msgstr "Documentazione"
+
+#: src/kolibri_app/about_dialog.py:47
+msgid "Community Forum"
+msgstr "Forum della community"
+
+#: src/kolibri_app/about_dialog.py:60
+#, python-format
+msgid "© %(year)s Learning Equality"
+msgstr "© %(year)s Learning Equality"
+
+#: src/kolibri_app/about_dialog.py:64
+msgid "Close"
+msgstr "Chiudi"
+
+#: src/kolibri_app/view.py:217
+msgid "Open Kolibri in Browser"
+msgstr "Apri Kolibri nel browser"
+
+#: src/kolibri_app/view.py:223
+msgid "Open Kolibri Home Folder"
+msgstr "Apri la cartella home di Kolibri"
+
+#: src/kolibri_app/view.py:231 src/kolibri_app/view.py:302
+msgid "About Kolibri…"
+msgstr "Informazioni su Kolibri…"
+
+#: src/kolibri_app/view.py:241
+msgid "Cut\tCtrl+X"
+msgstr "Taglia\tCtrl+X"
+
+#: src/kolibri_app/view.py:242
+msgid "Copy\tCtrl+C"
+msgstr "Copia\tCtrl+C"
+
+#: src/kolibri_app/view.py:243
+msgid "Paste\tCtrl+V"
+msgstr "Incolla\tCtrl+V"
+
+#: src/kolibri_app/view.py:245
+msgid "Select All\tCtrl+A"
+msgstr "Seleziona tutto\tCtrl+A"
+
+#: src/kolibri_app/view.py:247
+msgid "Edit"
+msgstr "Modifica"
+
+#: src/kolibri_app/view.py:249
+msgid "File"
+msgstr "File"
+
+#: src/kolibri_app/view.py:253
+msgid "Reload"
+msgstr "Ricarica"
+
+#: src/kolibri_app/view.py:257
+msgid "Actual Size\tCtrl+0"
+msgstr "Dimensione reale\tCtrl+0"
+
+#: src/kolibri_app/view.py:263
+msgid "Zoom In\tCtrl++"
+msgstr "Ingrandisci\tCtrl++"
+
+#: src/kolibri_app/view.py:269
+msgid "Zoom Out\tCtrl+-"
+msgstr "Riduci\tCtrl+-"
+
+#: src/kolibri_app/view.py:273
+msgid "View"
+msgstr "Visualizza"
+
+#: src/kolibri_app/view.py:284
+msgid "Community Forums"
+msgstr "Forum della community"
+
+#: src/kolibri_app/view.py:290
+msgid "Show Logs"
+msgstr "Mostra i log"
+
+#: src/kolibri_app/view.py:295
+msgid "Open Developer Tools"
+msgstr "Apri gli strumenti per sviluppatori"
+
+#: src/kolibri_app/view.py:298
+msgid "Troubleshooting"
+msgstr "Risoluzione dei problemi"
+
+#: src/kolibri_app/view.py:305
+msgid "Help"
+msgstr "Aiuto"
+
+#: src/kolibri_app/view.py:402
+msgid "Save file"
+msgstr "Salva file"
+
+#: src/kolibri_app/windows/taskbar_icon.py:301
+msgid "Kolibri"
+msgstr "Kolibri"
+
+#: src/kolibri_app/windows/taskbar_icon.py:301
+msgid "Kolibri is starting... Please wait."
+msgstr "Kolibri si sta avviando... Attendi."
+
+#: src/kolibri_app/windows/taskbar_icon.py:308
+msgid "Kolibri is running"
+msgstr "Kolibri è in esecuzione"
+
+#: src/kolibri_app/windows/taskbar_icon.py:309
+msgid "Kolibri is ready"
+msgstr "Kolibri è pronto"
+
+#: src/kolibri_app/windows/taskbar_icon.py:316
+#, python-brace-format
+msgid "Kolibri failed to start.\n"
+"Check logs at: {}"
+msgstr "Kolibri non è riuscito ad avviarsi.\n"
+"Controlla i log in: {}"
+
+#: src/kolibri_app/windows/taskbar_icon.py:318
+msgid "Kolibri is experiencing an error"
+msgstr "Kolibri sta riscontrando un errore"
+
+#: src/kolibri_app/windows/taskbar_icon.py:346
+msgid "Open Kolibri App"
+msgstr "Apri l'applicazione Kolibri"
+
+#: src/kolibri_app/windows/taskbar_icon.py:354
+msgid "Open Kolibri App after sign in"
+msgstr "Apri l'applicazione Kolibri dopo l'accesso"
+
+#: src/kolibri_app/windows/taskbar_icon.py:361
+msgid "Run Kolibri service on Windows startup"
+msgstr "Esegui il servizio Kolibri all'avvio di Windows"
+
+#: src/kolibri_app/windows/taskbar_icon.py:369
+msgid "Run Kolibri service on Windows startup (Unavailable)"
+msgstr "Esegui il servizio Kolibri all'avvio di Windows (non disponibile)"
+
+#: src/kolibri_app/windows/taskbar_icon.py:378
+msgid "Exit"
+msgstr "Esci"
+
+#: src/kolibri_app/windows/taskbar_icon.py:387
+msgid "Kolibri service is not ready yet"
+msgstr "Il servizio Kolibri non è ancora pronto"
+
+#: src/kolibri_app/windows/taskbar_icon.py:388
+msgid "Info"
+msgstr "Informazioni"
+
+#. i18n: Status of a setting. Fills the {} in "Opening Kolibri App after sign in has been {}" and "Automatic startup has been {}."
+#: src/kolibri_app/windows/taskbar_icon.py:411
+#: src/kolibri_app/windows/taskbar_icon.py:484
+msgid "enabled"
+msgstr "attivato"
+
+#. i18n: Status of a setting. Fills the {} in "Opening Kolibri App after sign in has been {}" and "Automatic startup has been {}."
+#: src/kolibri_app/windows/taskbar_icon.py:414
+#: src/kolibri_app/windows/taskbar_icon.py:484
+msgid "disabled"
+msgstr "disattivato"
+
+#: src/kolibri_app/windows/taskbar_icon.py:417
+msgid "Kolibri App Setting Updated"
+msgstr "Impostazione dell'applicazione Kolibri aggiornata"
+
+#: src/kolibri_app/windows/taskbar_icon.py:418
+#, python-brace-format
+msgid "Opening Kolibri App after sign in has been {}"
+msgstr "L'avvio dell'applicazione Kolibri dopo l'accesso è stato {}"
+
+#: src/kolibri_app/windows/taskbar_icon.py:426
+msgid "Kolibri App Setting Error"
+msgstr "Errore nell'impostazione dell'applicazione Kolibri"
+
+#: src/kolibri_app/windows/taskbar_icon.py:427
+msgid "Failed to change the Kolibri App startup setting"
+msgstr "Impossibile modificare l'impostazione di avvio dell'applicazione Kolibri"
+
+#: src/kolibri_app/windows/taskbar_icon.py:454
+msgid "Administrator rights are required to change this setting."
+msgstr "Servono i diritti di amministratore per modificare questa impostazione."
+
+#: src/kolibri_app/windows/taskbar_icon.py:455
+#: src/kolibri_app/windows/taskbar_icon.py:472
+msgid "Error"
+msgstr "Errore"
+
+#: src/kolibri_app/windows/taskbar_icon.py:471
+#, python-brace-format
+msgid "An error occurred while changing the service setting: {}"
+msgstr "Si è verificato un errore durante la modifica dell'impostazione del servizio: {}"
+
+#: src/kolibri_app/windows/taskbar_icon.py:486
+msgid "Kolibri Service Updated"
+msgstr "Servizio Kolibri aggiornato"
+
+#: src/kolibri_app/windows/taskbar_icon.py:487
+#, python-brace-format
+msgid "Automatic startup has been {}."
+msgstr "L'avvio automatico è stato {}."
+
+#: src/kolibri_app/windows/taskbar_icon.py:500
+msgid "Kolibri Service Error"
+msgstr "Errore del servizio Kolibri"
+
+#: src/kolibri_app/windows/taskbar_icon.py:501
+msgid "Failed to update the service startup setting."
+msgstr "Impossibile aggiornare l'impostazione di avvio del servizio."
+

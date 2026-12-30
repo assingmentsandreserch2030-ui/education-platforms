@@ -1,0 +1,3 @@
+# use Git LFS to track large binary files
+# use Git LFS to track large JS fixture file
+# which is a vendored modified version of a file and doesn't need to track changes
