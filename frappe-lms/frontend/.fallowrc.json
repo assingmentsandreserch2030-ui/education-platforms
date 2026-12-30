@@ -1,0 +1,17 @@
+{
+	"$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+	"ignoreDependencies": [
+		"@codemirror/lang-html",
+		"@codemirror/lang-javascript",
+		"@codemirror/lang-python",
+		"@codemirror/language",
+		"echarts",
+		"unplugin-icons",
+		"unplugin-vue-components",
+		"~icons"
+	],
+	"ignoreExports": [
+		{ "file": "src/data/sdk/**", "exports": ["*"] },
+		{ "file": "src/data/index.ts", "exports": ["*"] }
+	]
+}

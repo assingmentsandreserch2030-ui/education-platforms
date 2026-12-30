@@ -1,0 +1,313 @@
+<template>
+	<template v-if="!canListPrograms">
+		<PageHeader :breadcrumbs="breadcrumbs" />
+		<StudentPrograms />
+	</template>
+
+	<ListPage
+		v-else
+		:breadcrumbs="breadcrumbs"
+		:title="__('All Programs')"
+		:rows="rows"
+		:total-count="total"
+		:loading="loading"
+		:error="programs.error.value"
+		@retry="programs.mutate()"
+		:has-next-page="hasNextPage"
+		v-model:page-length="pageLength"
+		:empty-name="__('Programs')"
+		empty-icon="lucide-graduation-cap"
+		:empty-title="emptyState?.title"
+		:empty-description="emptyState?.description"
+		:search-query="title"
+		@load-more="page++"
+		@clear-filters="clearFilters"
+	>
+		<template v-if="emptyState" #empty-actions>
+			<EmptyStateActions
+				list="programs"
+				:tab="currentTab"
+				:create-label="__('New Program')"
+				docs="https://docs.frappe.io/learning/add-a-program"
+				@create="openForm('new')"
+			/>
+		</template>
+
+		<template #actions>
+			<Button
+				v-if="canCreateProgram()"
+				variant="solid"
+				@click="openForm('new')"
+			>
+				<template #prefix>
+					<span class="lucide-plus size-4" />
+				</template>
+				{{ __('New Program') }}
+			</Button>
+		</template>
+
+		<template #filters>
+			<TabButtons
+				:options="programTabs"
+				v-model="currentTab"
+				class="!w-fit shrink-0"
+			/>
+			<FormControl
+				v-model="title"
+				:placeholder="__('Search')"
+				:aria-label="__('Search')"
+				type="text"
+				@input="debouncedUpdatePrograms()"
+			>
+				<template #prefix>
+					<span class="lucide-search size-4 text-ink-gray-5" />
+				</template>
+			</FormControl>
+		</template>
+
+		<template #card-skeleton>
+			<CardSkeleton />
+		</template>
+
+		<template #card="{ row }">
+			<button
+				type="button"
+				@click="openProgram(row)"
+				class="block w-full cursor-pointer space-y-2 rounded-5 border p-3 text-start hover:border-outline-gray-3"
+			>
+				<div class="text-lg-semibold text-ink-gray-9">
+					{{ row.name }}
+				</div>
+				<div class="flex items-center gap-x-2 text-ink-gray-7">
+					<span class="lucide-book-open size-4" />
+					<span>
+						{{
+							row.course_count == 1
+								? __('1 course')
+								: __('{0} courses').format(row.course_count)
+						}}
+					</span>
+				</div>
+				<div class="flex items-center gap-x-2 text-ink-gray-7">
+					<span class="lucide-user size-4" />
+					<span>
+						{{
+							row.member_count == 1
+								? __('1 member')
+								: __('{0} members').format(row.member_count || 0)
+						}}
+					</span>
+				</div>
+			</button>
+		</template>
+	</ListPage>
+
+	<router-view
+		:key="String($route.params.programName || '')"
+		@saved="onSaved"
+	/>
+</template>
+<script setup>
+import { Button, FormControl, TabButtons, usePageMeta } from 'frappe-ui'
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useDebounceFn } from '@vueuse/core'
+import { useFrappeGetCall } from '@/data'
+
+import { sessionStore } from '@/stores/session'
+import PageHeader from '@/components/Layouts/pages/PageHeader.vue'
+import ListPage from '@/components/Layouts/pages/ListPage.vue'
+import EmptyStateActions from '@/components/EmptyStateActions.vue'
+import CardSkeleton from '@/components/Skeletons/CardSkeleton.vue'
+import StudentPrograms from '@/pages/Programs/StudentPrograms.vue'
+import { openFormRoute } from '@/composables/useFormRoute'
+
+const { brand } = sessionStore()
+const user = inject('$user')
+const router = useRouter()
+const readOnlyMode = window.read_only_mode
+const title = ref('')
+const currentTab = ref('published')
+const filters = ref({})
+// Lists and counts once the page has checked the user may list.
+const canList = ref(false)
+
+onMounted(() => {
+	if (canListPrograms.value) {
+		setFiltersFromQuery()
+		canList.value = true
+		updatePrograms()
+	}
+})
+
+// Load More grows the limit; a new page length or new filters start over.
+const pageLength = ref(24)
+const page = ref(1)
+watch(pageLength, () => (page.value = 1))
+
+const programs = useFrappeGetCall(
+	() =>
+		canList.value
+			? 'lms.lms.doctype.lms_program.lms_program.get_program_list'
+			: null,
+	() => ({ ...filters.value, limit: pageLength.value * page.value }),
+	undefined,
+	{ persist: true }
+)
+const { isValidating: loading } = programs
+const rows = computed(() => programs.data.value?.message.programs ?? [])
+const total = computed(() => programs.data.value?.message.total ?? 0)
+const hasNextPage = computed(() => rows.value.length < total.value)
+
+const setFiltersFromQuery = () => {
+	let queries = new URLSearchParams(location.search)
+	title.value = queries.get('title') || ''
+}
+
+const clearFilters = () => {
+	title.value = ''
+	updatePrograms()
+}
+
+// The list follows the filters by key, so a response for filters already left
+// never reaches it.
+const updatePrograms = () => {
+	page.value = 1
+	updateFilters()
+}
+
+// A save leaves the filters as they were, so the list does not refetch by itself.
+const onSaved = () => {
+	updatePrograms()
+	programs.mutate()
+}
+
+// @input fires on every keystroke, so an undebounced search costs one list
+// fetch per character typed.
+const debouncedUpdatePrograms = useDebounceFn(updatePrograms, 300)
+
+const updateFilters = () => {
+	updateTitleFilter()
+	updateTabFilter()
+	setQueryParams()
+}
+
+const updateTitleFilter = () => {
+	if (title.value) {
+		filters.value['title'] = title.value
+	} else {
+		delete filters.value['title']
+	}
+}
+
+const updateTabFilter = () => {
+	if (currentTab.value == 'unpublished') {
+		filters.value['published'] = 0
+	} else {
+		filters.value['published'] = 1
+	}
+}
+
+const setQueryParams = () => {
+	let queries = new URLSearchParams(location.search)
+	if (title.value) {
+		queries.set('title', title.value)
+	} else {
+		queries.delete('title')
+	}
+
+	let queryString = ''
+	if (queries.toString()) {
+		queryString = `?${queries.toString()}`
+	}
+	// Carry the existing state forward rather than replacing it with `{}`: this
+	// runs on mount, and a form opened at a child route of this page keeps its
+	// "we pushed this entry" marker in history.state — wiping it degrades the
+	// form's close from a pop into a replace after a reload. Passing `{}` also
+	// left vue-router unable to re-seed its own `position` (a truthy state is
+	// taken as its own), which makes every later pop delta NaN.
+	history.replaceState(
+		history.state,
+		'',
+		`${location.pathname}${queryString}${location.hash}`
+	)
+}
+
+const programTabs = computed(() => [
+	{
+		label: __('Published'),
+		value: 'published',
+	},
+	{
+		label: __('Unpublished'),
+		value: 'unpublished',
+	},
+])
+
+watch(currentTab, () => {
+	updatePrograms()
+})
+
+// What lands in this list and how to start it, for the person who would fill it;
+// learners keep the default wording.
+const emptyState = computed(() => {
+	if (!canCreateProgram()) return null
+	switch (currentTab.value) {
+		case 'published':
+			return {
+				title: __('Group courses into a program'),
+				description: __(
+					'A program puts courses in order, like a path for new hires or a full certification track.'
+				),
+			}
+		case 'unpublished':
+			return {
+				title: __('No unpublished programs'),
+				description: __(
+					'New programs wait here until you publish them, so learners only see finished paths.'
+				),
+			}
+		default:
+			return null
+	}
+})
+
+const canCreateProgram = () => {
+	if (readOnlyMode) return false
+	return Boolean(user.data?.can_create_program)
+}
+
+// openFormRoute, not a bare router.push: it stamps the history entry so the
+// form knows Back should close it rather than eject the user out of the app.
+const openForm = (programName) => {
+	if (!canCreateProgram()) return
+	openFormRoute(router, {
+		name: 'ProgramForm',
+		params: { programName: programName || 'new' },
+	})
+}
+
+// Only a program's authors open its form; anyone else gets the page a learner joins it from.
+const openProgram = (program) => {
+	if (program.can_edit) return openForm(program.name)
+	openFormRoute(router, {
+		name: 'ProgramEnrollment',
+		params: { programName: program.name },
+	})
+}
+
+const canListPrograms = computed(() => Boolean(user.data?.can_create_program))
+
+const breadcrumbs = computed(() => [
+	{
+		label: __('Programs'),
+	},
+])
+
+usePageMeta(() => {
+	return {
+		title: __('Programs'),
+		icon: brand.favicon,
+	}
+})
+</script>

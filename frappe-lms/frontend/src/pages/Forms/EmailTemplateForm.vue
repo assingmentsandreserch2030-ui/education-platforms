@@ -1,0 +1,187 @@
+<template>
+	<FormShell
+		:title="__('New Email Template')"
+		size="lg"
+		:message="refusal"
+		:loading="canCreate.isLoading.value"
+		@close="close"
+	>
+		<template #default>
+			<div data-testid="email-template-fields" class="space-y-4">
+				<FormControl
+					v-model="template.name"
+					type="text"
+					:label="__('Name')"
+					:required="true"
+					:placeholder="__('Batch Enrollment Confirmation')"
+				/>
+				<FormControl
+					v-model="template.subject"
+					type="text"
+					:label="__('Subject')"
+					:required="true"
+					:placeholder="__('Your enrollment in {{ batch_name }} is confirmed')"
+				/>
+				<BooleanSwitch
+					v-model="template.use_html"
+					size="sm"
+					:label="__('Use HTML')"
+					:description="__('Use HTML content for the email response')"
+				/>
+				<FormControl
+					v-if="template.use_html"
+					v-model="template.response_html"
+					type="textarea"
+					:label="__('Content')"
+					:required="true"
+					:placeholder="htmlPlaceholder"
+				/>
+				<div
+					v-else
+					role="group"
+					:aria-labelledby="contentLabelId"
+					class="space-y-1.5"
+				>
+					<InputLabel
+						:id="contentLabelId"
+						:label="__('Content')"
+						:required="true"
+					/>
+					<RichTextEditor
+						:ariaLabelledby="contentLabelId"
+						:content="template.response"
+						:editable="true"
+						:fixedMenu="true"
+						:placeholder="richPlaceholder"
+						minHeight="7rem"
+						maxHeight="18rem"
+						@change="(val) => (template.response = val)"
+					/>
+				</div>
+			</div>
+		</template>
+		<template #actions>
+			<HeaderButton
+				data-testid="email-template-save"
+				:label="__('Create')"
+				variant="solid"
+				:loading="creating"
+				@click="submit"
+			/>
+		</template>
+	</FormShell>
+</template>
+<script setup>
+import { FormControl, toast } from 'frappe-ui'
+import { useCan, useFrappePostCall, useFrappeMutation } from '@/data'
+import { computed, inject, reactive, useId } from 'vue'
+import { useRoute } from 'vue-router'
+import BooleanSwitch from '@/components/Controls/BooleanSwitch.vue'
+import { InputLabel } from 'frappe-ui/experimental'
+import FormShell from '@/components/FormShell.vue'
+import HeaderButton from '@/components/HeaderButton.vue'
+import RichTextEditor from '@/components/RichTextEditor.vue'
+import { cleanError } from '@/utils'
+import { batchRouteLocation } from '@/composables/useBatchForms'
+import { useFormRoute } from '@/composables/useFormRoute'
+
+const props = defineProps({
+	batchName: {
+		type: String,
+		required: true,
+	},
+})
+
+const user = inject('$user')
+const route = useRoute()
+const readOnlyMode = window.read_only_mode
+const contentLabelId = useId()
+
+const { close, saveAndReplace } = useFormRoute(
+	batchRouteLocation('BatchDetail', props.batchName, route.hash)
+)
+
+// A URL skips BatchDetail's settings tab, so its gate is restated here.
+//
+// UX gate, not an authorization boundary — Email Template's server-side
+// permission check is.
+const canCreate = useCan('Email Template', 'create')
+const refusal = computed(() => {
+	if (readOnlyMode) return __('This site is in read-only mode.')
+	if (!canCreate.data.value) {
+		return __('You do not have permission to create email templates.')
+	}
+	return ''
+})
+
+const template = reactive({
+	name: '',
+	subject: '',
+	use_html: false,
+	response: '',
+	response_html: '',
+})
+
+const htmlPlaceholder = __(
+	'<p>Dear {{ member_name }},</p>\n\n<p>You have been enrolled in our upcoming batch {{ batch_name }}.</p>\n\n<p>Thanks,</p>\n<p>Frappe Learning</p>'
+)
+const richPlaceholder = __(
+	'Dear {{ member_name }},\n\nYou have been enrolled in our upcoming batch {{ batch_name }}.\n\nThanks,\nFrappe Learning'
+)
+
+// Its own insert: on a deep link no BatchForm is mounted to lend one.
+// `__newname` because Email Template autonames by Prompt.
+const { call: insert, loading: creating } = useFrappePostCall(
+	'frappe.client.insert'
+)
+const createTemplate = () =>
+	insert({
+		doc: {
+			doctype: 'Email Template',
+			__newname: template.name,
+			name: template.name,
+			subject: template.subject,
+			use_html: template.use_html ? 1 : 0,
+			response: template.response,
+			response_html: template.response_html,
+		},
+	})
+
+const createTemplateMutation = useFrappeMutation({
+	run: createTemplate,
+	refreshes: [['list', 'Email Template']],
+})
+
+const submit = () => {
+	if (refusal.value || creating.value) return
+	createTemplateMutation.run(undefined, {
+		onSuccess() {
+			toast.success(__('Email Template created successfully'))
+			// The modal emitted `created` and BatchForm wrote the name into
+			// confirmation_email_template. A route cannot emit, and on a deep
+			// link there is no BatchForm to emit at, so the name is handed back
+			// through the URL instead; BatchForm.vue adopts and strips it.
+			//
+			// The hash has to name the Settings tab when there isn't one to
+			// carry over. BatchForm only exists on that tab, and a cold deep
+			// link arrives with an empty hash, which TabbedDetailPage resolves
+			// to tab 0 — so the adopter would never mount, the template would
+			// be created with confirmation_email_template silently unset, and
+			// the `?emailTemplate=` would sit in the URL until the user
+			// happened to open Settings, at which point it would apply itself
+			// and trip the dirty-autosave out of nowhere.
+			saveAndReplace({
+				name: 'BatchDetail',
+				params: { batchName: props.batchName },
+				hash: route.hash || '#settings',
+				query: { emailTemplate: template.name },
+			})
+		},
+		onError(err) {
+			toast.error(
+				cleanError(err.messages?.[0]) || __('Error creating email template')
+			)
+		},
+	})
+}
+</script>

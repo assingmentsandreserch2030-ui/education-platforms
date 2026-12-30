@@ -1,0 +1,513 @@
+<template>
+	<PageHeader :breadcrumbs="breadcrumbs" :loading="isExercisePending">
+		<template #actions>
+			<template v-if="canManageExercise && !loadError">
+				<Badge v-if="!isNew && canEdit" :theme="saved ? 'green' : 'amber'">
+					{{ saved ? __('Saved') : __('Not saved') }}
+				</Badge>
+				<template v-if="!isNew">
+					<HeaderButton
+						data-testid="programming-exercise-preview"
+						variant="subtle"
+						icon="lucide-eye"
+						:label="previewing ? __('Back to editing') : __('Preview')"
+						:aria-pressed="previewing"
+						:disabled="!previewing && !saved"
+						@click="togglePreview()"
+					/>
+					<HeaderButton
+						data-testid="programming-exercise-submissions"
+						variant="subtle"
+						icon="lucide-clipboard-list"
+						:label="__('Submissions')"
+						@click="goToSubmissions()"
+					/>
+					<AssessmentShare
+						doctype="LMS Programming Exercise"
+						:name="exerciseID"
+						:title="exercise.title"
+					/>
+					<HeaderButton
+						v-if="canEdit"
+						data-testid="programming-exercise-delete"
+						variant="subtle"
+						theme="red"
+						icon="lucide-trash-2"
+						:label="__('Delete')"
+						:loading="deleting"
+						@click="deleteExercise()"
+					/>
+				</template>
+			</template>
+		</template>
+	</PageHeader>
+	<span class="sr-only" role="status">{{ loadingAnnouncement }}</span>
+	<div v-if="!canManageExercise" class="p-5 text-base text-ink-gray-6">
+		{{ __('You are not permitted to manage programming exercises.') }}
+	</div>
+	<SkeletonLoader v-else-if="isExercisePending" variant="form" class="flex-1" />
+	<LoadError
+		v-else-if="loadError"
+		:error="loadError"
+		@retry="exerciseRead.mutate()"
+	/>
+	<fieldset
+		v-else
+		:disabled="!canEdit"
+		data-testid="programming-exercise-fields"
+		class="m-0 grid min-w-0 flex-1 grid-cols-1 border-0 p-0 lg:min-h-0 @4xl:grid-cols-[7fr,3fr]"
+	>
+		<div
+			class="flex min-h-0 flex-col gap-8 overflow-y-auto p-5"
+			@focusout="createIfReady()"
+		>
+			<div
+				v-if="previewing"
+				data-testid="programming-exercise-preview-pane"
+				class="h-[900px] w-full"
+			>
+				<ProgrammingExerciseSubmission
+					:exerciseID="props.exerciseID"
+					submissionID="new"
+					preview
+				/>
+			</div>
+			<template v-else>
+				<p
+					v-if="canWrite === false"
+					data-testid="programming-exercise-read-only-note"
+					class="text-base text-ink-gray-6"
+				>
+					{{ __('Only the authors of this programming exercise can edit it.') }}
+				</p>
+				<div class="flex flex-col gap-1.5">
+					<InputLabel
+						:id="problemStatementLabelId"
+						:label="__('Problem Statement')"
+						:required="true"
+					/>
+					<div data-testid="programming-exercise-problem-statement">
+						<RichTextEditor
+							:ariaLabelledby="problemStatementLabelId"
+							:ariaRequired="true"
+							:content="exercise.problem_statement"
+							@change="onProblemStatementChange"
+							:editable="canEdit"
+							:fixedMenu="true"
+							minHeight="12rem"
+						/>
+					</div>
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<InputLabel :id="starterCodeLabelId" :label="__('Starter Code')" />
+					<div
+						class="overflow-hidden rounded-5 border border-outline-gray-2"
+						data-testid="programming-exercise-starter-code"
+					>
+						<ExerciseCodeEditor
+							v-model="exercise.starter_code"
+							:language="exercise.language"
+							:label="__('Starter Code')"
+							:readonly="!canEdit"
+							contentClass="min-h-[24rem]"
+						/>
+					</div>
+					<InputDescription
+						:id="starterCodeDescriptionId"
+						:description="
+							__(
+								'Prefills the learner’s editor. Leave empty for the language default.'
+							)
+						"
+					/>
+				</div>
+				<div data-testid="programming-exercise-test-cases">
+					<ChildTable
+						v-model="testCaseRows"
+						:label="__('Test Cases')"
+						:columns="testCaseColumns"
+						:checkbox-keys="['hidden']"
+						:required="true"
+					/>
+				</div>
+			</template>
+		</div>
+		<div
+			class="order-first flex min-w-0 flex-col gap-4 border-b p-5 lg:order-none lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-s"
+		>
+			<FormControl
+				v-model="exercise.title"
+				data-testid="programming-exercise-title"
+				variant="outline"
+				:label="__('Title')"
+				:required="true"
+				@blur="onTitleBlur()"
+			/>
+			<FormControl
+				v-model="exercise.language"
+				:label="__('Language')"
+				variant="outline"
+				type="select"
+				:options="languageOptions"
+				:required="true"
+			/>
+		</div>
+	</fieldset>
+</template>
+<script setup lang="ts">
+import { computed, ref, useId, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { InputDescription, InputLabel } from 'frappe-ui/experimental'
+import { sanitizeOnWrite } from '@/utils/sanitizeOnWrite'
+import { Badge, FormControl, toast } from 'frappe-ui'
+import { useFrappe, useFrappeGetDoc, useFrappeMutation } from '@/data'
+import type { FrappeError } from '@/data'
+import { ProgrammingExercise, TestCase } from '@/types'
+import ChildTable from '@/components/Controls/ChildTable.vue'
+import ExerciseCodeEditor from '@/components/ProgrammingExercises/ExerciseCodeEditor.vue'
+import HeaderButton from '@/components/HeaderButton.vue'
+import AssessmentShare from '@/components/Assessment/AssessmentShare.vue'
+import PageHeader from '@/components/Layouts/pages/PageHeader.vue'
+import ProgrammingExerciseSubmission from '@/pages/ProgrammingExercises/ProgrammingExerciseSubmission.vue'
+import RichTextEditor from '@/components/RichTextEditor.vue'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import LoadError from '@/components/LoadError.vue'
+import { firstLoadError } from '@/utils/loadError'
+import { useLoadingAnnouncement } from '@/utils/a11y'
+import { useAutosaveDoc } from '@/composables/useAutosaveDoc'
+import { useCan } from '@/data/can'
+import {
+	saveShortcut,
+	useKeyboardShortcuts,
+} from '@/composables/useKeyboardShortcuts'
+import { resourceErrorMessage } from '@/utils/resource'
+
+const router = useRouter()
+const problemStatementLabelId = useId()
+const starterCodeLabelId = useId()
+const starterCodeDescriptionId = useId()
+const previewing = ref(false)
+const committedTitle = ref('')
+const creating = ref(false)
+
+const props = withDefaults(
+	defineProps<{
+		exerciseID?: string
+	}>(),
+	{
+		exerciseID: 'new',
+	}
+)
+
+const isNew = computed(() => props.exerciseID === 'new')
+
+// Placing an exercise grants use only, so a non-author opens it read-only.
+const { data: canWrite } = useCan('LMS Programming Exercise', 'write', () =>
+	isNew.value ? undefined : props.exerciseID
+)
+const canEdit = computed(() => canWrite.value === true)
+
+const DOCTYPE = 'LMS Programming Exercise'
+const { call, cache } = useFrappe()
+
+// The list page and its count, which a create or delete here leaves stale.
+const refreshList = () => {
+	cache.invalidate(['list', DOCTYPE])
+	cache.invalidate(['frappe.client.get_count', { doctype: DOCTYPE }])
+}
+
+// Display only: the server's DocPerms decide, and a refused read shows below.
+const { data: canCreate } = useCan(DOCTYPE, 'create')
+const canManageExercise = computed(
+	() =>
+		!(window as Window & { read_only_mode?: boolean }).read_only_mode &&
+		(!isNew.value || canCreate.value !== false)
+)
+
+// Only the fields this form edits. Deliberately NOT the whole fetched doc: the
+// payload is spread straight into set_value's fieldname map, so carrying
+// `owner`/`creation`/`modified` along would write meta fields back every save.
+type ExerciseForm = {
+	title: string
+	language: 'Python' | 'JavaScript'
+	problem_statement: string
+	starter_code: string
+}
+
+const emptyExercise = (): ExerciseForm => ({
+	title: '',
+	language: 'Python',
+	problem_statement: '',
+	starter_code: '',
+})
+
+const exercise = ref<ExerciseForm>(emptyExercise())
+const testCaseRows = ref<
+	{ input: string; expected_output: string; hidden: boolean }[]
+>([])
+
+const languageOptions = [
+	{ label: 'Python', value: 'Python' },
+	{ label: 'JavaScript', value: 'JavaScript' },
+]
+
+const testCaseColumns = computed(() => ['Input', 'Expected Output', 'Hidden'])
+
+const completeRows = () =>
+	testCaseRows.value.filter((row) => row.expected_output)
+
+// Rows without an expected output (required on the server) wait on the page.
+// idx is renumbered by position, or a drag's new order would be lost.
+const formPayload = () => ({
+	title: exercise.value.title,
+	language: exercise.value.language,
+	problem_statement: exercise.value.problem_statement,
+	starter_code: exercise.value.starter_code,
+	test_cases: completeRows().map((row, index) => ({
+		input: row.input,
+		expected_output: row.expected_output,
+		hidden: row.hidden ? 1 : 0,
+		idx: index + 1,
+	})),
+})
+
+// Keyed on the prop: /new and /edit/:exerciseID share the component, so the
+// create flow patches this page rather than remounting it.
+const exerciseRead = useFrappeGetDoc<ProgrammingExercise>(
+	DOCTYPE,
+	() => (isNew.value ? null : props.exerciseID),
+	undefined,
+	{ keepPreviousData: false }
+)
+const exerciseDoc = computed(() =>
+	isNew.value ? undefined : exerciseRead.data.value
+)
+// Off when the record was just created here: the form already holds it.
+const isOpeningRecord = ref(false)
+
+watch(
+	() => props.exerciseID,
+	(id, previousID) => {
+		isOpeningRecord.value = previousID !== 'new'
+		previewing.value = false
+		creating.value = false
+		committedTitle.value = ''
+		if (id === 'new') {
+			exercise.value = emptyExercise()
+			testCaseRows.value = []
+		}
+	},
+	{ immediate: true }
+)
+
+const isExercisePending = computed(() =>
+	Boolean(
+		isOpeningRecord.value &&
+			exerciseRead.isValidating.value &&
+			!exerciseDoc.value
+	)
+)
+
+const loadError = computed(() =>
+	isNew.value
+		? null
+		: firstLoadError({
+				doc: exerciseDoc.value,
+				error: exerciseRead.error.value,
+		  })
+)
+
+const loadingAnnouncement = useLoadingAnnouncement(
+	() => isExercisePending.value,
+	() => (exerciseDoc.value ? __('Programming exercise loaded') : '')
+)
+
+// Seeding must not read as an edit. Compared by value, not a flag: the seed
+// lands before the edit watcher exists, so a flag would eat the first edit.
+let lastSeeded = ''
+// What the create sent. Edits made while it was in flight stay on the page and
+// are autosaved, instead of being replaced by the server's copy.
+let sentOnCreate = ''
+
+watch(
+	exerciseDoc,
+	(doc) => {
+		if (!doc) return
+		if (sentOnCreate) {
+			lastSeeded = sentOnCreate
+			sentOnCreate = ''
+			if (JSON.stringify(formPayload()) !== lastSeeded) autosave.schedule()
+			return
+		}
+		exercise.value = {
+			title: doc.title,
+			language: doc.language,
+			problem_statement: doc.problem_statement,
+			starter_code: doc.starter_code ?? '',
+		}
+		testCaseRows.value = (doc.test_cases || []).map((row: TestCase) => ({
+			input: row.input,
+			expected_output: row.expected_output,
+			// A row loaded from the server carries `hidden` as 1/0, not a
+			// boolean — `??` alone binds a number to the checkbox v-model.
+			hidden: Boolean(row.hidden ?? 1),
+		}))
+		lastSeeded = JSON.stringify(formPayload())
+	},
+	{ immediate: true }
+)
+
+const autosave = useAutosaveDoc({
+	payload: () => (isNew.value || !canEdit.value ? null : formPayload()),
+	async save(body) {
+		if (testCaseRows.value.some((row) => row.input && !row.expected_output))
+			toast.warning(__('Test cases without an expected output are not saved.'))
+		try {
+			await call.post('frappe.client.set_value', {
+				doctype: DOCTYPE,
+				name: props.exerciseID,
+				fieldname: body,
+			})
+		} catch (error) {
+			toast.error(resourceErrorMessage(error, __('Error')))
+			throw error
+		}
+		refreshList()
+	},
+})
+
+const saved = autosave.saved
+
+watch(
+	[exercise, testCaseRows],
+	() => {
+		if (isNew.value) return
+		const current = JSON.stringify(formPayload())
+		if (current === lastSeeded) return
+		lastSeeded = ''
+		autosave.schedule()
+	},
+	{ deep: true }
+)
+
+useKeyboardShortcuts({ shortcuts: [saveShortcut(() => autosave.flush())] })
+
+const onProblemStatementChange = (value: string) => {
+	exercise.value.problem_statement = value
+}
+
+// Created on a blur once the server's required fields are in (a statement with
+// text or an image, one test case), and only under the title last left, so a
+// half-typed title never names the document.
+const hasContent = (html: string): boolean =>
+	html.includes('<img') ||
+	Boolean(
+		new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim()
+	)
+
+const readyToCreate = (): boolean =>
+	Boolean(committedTitle.value) &&
+	exercise.value.title === committedTitle.value &&
+	hasContent(exercise.value.problem_statement) &&
+	completeRows().length > 0
+
+const onTitleBlur = () => {
+	exercise.value.title = sanitizeOnWrite(exercise.value.title.trim())
+	committedTitle.value = exercise.value.title
+	createIfReady()
+}
+
+const insertMutation = useFrappeMutation({
+	run: (params: { doc: object }) => call.post('frappe.client.insert', params),
+})
+
+const createIfReady = () => {
+	if (!isNew.value || creating.value || !canManageExercise.value) return
+	if (!readyToCreate()) return
+	creating.value = true
+	const payload = formPayload()
+	sentOnCreate = JSON.stringify(payload)
+	const doc = { doctype: DOCTYPE, ...payload }
+	insertMutation.run(
+		{ doc },
+		{
+			onSuccess({ message: created }: { message: { name: string } }) {
+				refreshList()
+				// Only if still here: the blur that created it may have been a click away.
+				// replace, not push: Back reaches the list, not an already-written form.
+				if (router.currentRoute.value.name !== 'NewProgrammingExercise') return
+				router.replace({
+					name: 'ProgrammingExerciseForm',
+					params: { exerciseID: created.name },
+				})
+			},
+			onError(err: FrappeError) {
+				creating.value = false
+				sentOnCreate = ''
+				toast.warning(resourceErrorMessage(err, __('Error')))
+			},
+		}
+	)
+}
+
+const breadcrumbs = computed(() => [
+	{
+		label: __('Programming Exercises'),
+		route: { name: 'ProgrammingExercises' },
+	},
+	{
+		label:
+			exercise.value.title ||
+			(isNew.value ? __('New Programming Exercise') : props.exerciseID),
+		route: isNew.value
+			? { name: 'NewProgrammingExercise' }
+			: {
+					name: 'ProgrammingExerciseForm',
+					params: { exerciseID: props.exerciseID },
+			  },
+	},
+])
+
+const goToSubmissions = () => {
+	router.push({
+		name: 'ProgrammingExerciseSubmissions',
+		query: { exercise: props.exerciseID },
+	})
+}
+
+// The preview renders the saved record, so anything the form is still holding
+// goes out first or the author is shown a version behind.
+const togglePreview = async () => {
+	if (previewing.value) {
+		previewing.value = false
+		return
+	}
+	await autosave.flush()
+	if (!saved.value) return
+	previewing.value = true
+}
+
+const deleting = ref(false)
+const deleteMutation = useFrappeMutation({
+	run: (name: string) =>
+		call.post('frappe.client.delete', { doctype: DOCTYPE, name }),
+})
+const deleteExercise = () => {
+	if (isNew.value || !canManageExercise.value || !canEdit.value) return
+	if (deleting.value) return
+	deleting.value = true
+	const name = props.exerciseID
+	deleteMutation
+		.run(name, {
+			onSuccess() {
+				refreshList()
+				toast.success(__('Programming Exercise deleted successfully'))
+				router.replace({ name: 'ProgrammingExercises' })
+			},
+			onError(err: FrappeError) {
+				toast.warning(resourceErrorMessage(err, __('Error')))
+			},
+		})
+		.finally(() => (deleting.value = false))
+}
+</script>

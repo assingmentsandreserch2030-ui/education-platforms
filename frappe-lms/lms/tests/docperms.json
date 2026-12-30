@@ -1,0 +1,978 @@
+{
+	"Course Chapter": {
+		"LMS Evaluator#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"Evaluator Schedule": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"Course Lesson": {
+		"LMS Evaluator#0": [
+			"read"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"Function": {
+		"LMS Evaluator#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"report",
+			"export"
+		]
+	},
+	"Industry": {
+		"LMS Evaluator#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"report",
+			"export"
+		]
+	},
+	"Job Opportunity": {
+		"LMS Evaluator#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"report",
+			"export"
+		]
+	},
+	"LMS Assignment": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Assignment Submission": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Badge": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Badge Assignment": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Batch": {
+		"LMS Evaluator#0": [
+			"read"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#2": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Batch Enrollment": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Batch Feedback": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Category": {
+		"LMS Evaluator#0": [
+			"read",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Certificate": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Certificate Evaluation": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Certificate Request": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Coupon": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Course": {
+		"LMS Evaluator#0": [
+			"read"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		],
+		"Moderator#2": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Course Progress": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Course Review": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Enrollment": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Google Meet Settings": {
+		"LMS Evaluator#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Job Application": {
+		"Moderator#0": [
+			"read",
+			"delete",
+			"report"
+		]
+	},
+	"LMS Lesson Evidence": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Lesson Note": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Live Class": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Live Class Participant": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Payment": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Program": {
+		"LMS Evaluator#0": [
+			"read"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		],
+		"Moderator#2": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Programming Exercise": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Programming Exercise Submission": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Question": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"delete"
+		],
+		"LMS Evaluator#1": [
+			"read",
+			"write"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#1": [
+			"read",
+			"write"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#1": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Quiz": {
+		"LMS Evaluator#0": [
+			"read",
+			"write",
+			"create",
+			"delete"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Quiz Submission": {
+		"LMS Evaluator#0": [
+			"read",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Quiz Violation Log": {
+		"LMS Evaluator#0": [
+			"read",
+			"report"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"report"
+		],
+		"Moderator#0": [
+			"read",
+			"report"
+		]
+	},
+	"LMS Settings": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share"
+		]
+	},
+	"LMS Source": {
+		"LMS Evaluator#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Timetable Template": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Video Transcript": {
+		"Moderator#0": [
+			"read",
+			"write"
+		]
+	},
+	"LMS Video Watch Duration": {
+		"LMS Instructor#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"LMS Zoom Settings": {
+		"LMS Evaluator#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0#if_owner": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"write",
+			"create",
+			"delete",
+			"share",
+			"report",
+			"export"
+		]
+	},
+	"User Skill": {
+		"LMS Evaluator#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"LMS Instructor#0": [
+			"read",
+			"report",
+			"export"
+		],
+		"Moderator#0": [
+			"read",
+			"report",
+			"export"
+		]
+	},
+	"LMS SCORM Package": {
+		"Moderator#0": [
+			"read",
+			"write",
+			"delete",
+			"report"
+		],
+		"LMS Instructor#0": [
+			"read"
+		]
+	}
+}

@@ -1,0 +1,298 @@
+<template>
+	<div
+		class="w-full max-w-sm overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base"
+	>
+		<!-- Inset like the editor's card, so media and content share one edge. -->
+		<VideoPreview
+			class="mx-5 mt-5 !w-auto !rounded-5"
+			:video-link="course.data?.video_link"
+			:fallback-image="course.data?.image"
+		/>
+		<div class="p-5">
+			<div class="text-3xl-semibold text-ink-gray-9 mb-4">
+				{{ priceLabel }}
+			</div>
+			<div v-if="!readOnlyMode">
+				<div v-if="membership" class="space-y-2 mb-8">
+					<ProgressBar :progress="progress" :label="__('Course progress')" />
+					<div v-if="lessonCounts.total" class="text-p-sm text-ink-gray-7">
+						{{ lessonsCompletedLabel }}
+					</div>
+					<Button
+						variant="solid"
+						size="md"
+						class="w-full"
+						:route="{
+							name: 'Lesson',
+							params: {
+								courseName: course.data?.name,
+								chapterNumber: course?.data?.current_lesson
+									? course?.data?.current_lesson.split('-')[0]
+									: 1,
+								lessonNumber: course?.data?.current_lesson
+									? course?.data?.current_lesson.split('-')[1]
+									: 1,
+							},
+							query: studentViewQuery(preview ?? null),
+						}"
+					>
+						<template #prefix>
+							<span class="lucide-book-text size-4" />
+						</template>
+						<span>
+							{{ progress ? __('Continue Learning') : __('Start Learning') }}
+						</span>
+					</Button>
+					<CertificationLinks
+						v-if="!preview"
+						:courseName="course.data.name"
+						class="w-full"
+					/>
+				</div>
+				<Alert
+					v-else-if="course.data?.upcoming && actsAsLearner"
+					class="mb-4"
+					:icon="false"
+					:description="__('This course is not open for enrollment yet')"
+				/>
+				<Alert
+					v-else-if="course.data?.disable_self_learning && actsAsLearner"
+					class="mb-4"
+					:icon="false"
+					:description="
+						__('Contact the Administrator to enroll for this course')
+					"
+				/>
+				<Button
+					v-else-if="course.data?.paid_course && actsAsLearner"
+					variant="solid"
+					size="md"
+					class="w-full mb-8 text-p-base-medium"
+					:route="{
+						name: 'Billing',
+						params: { type: 'course', name: course.data.name },
+						query: studentViewQuery(preview ?? null),
+					}"
+				>
+					<template #prefix>
+						<span class="lucide-credit-card size-4" />
+					</template>
+					<span>
+						{{ __('Buy this course') }}
+					</span>
+				</Button>
+				<Button
+					v-else-if="actsAsLearner"
+					:loading="enrolling"
+					@click="preview ? enrollInPreview() : enrollStudent()"
+					variant="solid"
+					class="w-full mb-8"
+					size="md"
+				>
+					<template #prefix>
+						<span class="lucide-book-text size-4" />
+					</template>
+					<span>
+						{{ __('Enroll Now') }}
+					</span>
+				</Button>
+				<Button
+					v-if="canGetCertificate && !preview"
+					:loading="certificateLoading"
+					@click="fetchCertificate()"
+					variant="subtle"
+					class="w-full mt-2"
+					size="md"
+				>
+					<template #prefix>
+						<span class="lucide-graduation-cap size-4" />
+					</template>
+					{{ __('Get Certificate') }}
+				</Button>
+			</div>
+			<CourseIncludes
+				:enrollments="course.data?.enrollments"
+				:lessons="course.data?.lessons"
+				:quizzes="course.data?.quiz_count"
+				:hasVideo="Boolean(course.data?.video_link)"
+				:certificate="certificateKind"
+				:passAt="
+					course.data?.built_with_ai && course.data?.require_passing_score
+						? course.data?.passing_score
+						: null
+				"
+				:evaluated="Boolean(course.data?.evaluation)"
+			/>
+		</div>
+	</div>
+</template>
+<script setup lang="ts">
+import { computed, inject, onBeforeUnmount, ref } from 'vue'
+import { openFirstLesson } from '@/utils/firstLesson'
+import { Alert, Button, toast } from 'frappe-ui'
+import {
+	useFrappe,
+	useFrappeQuery,
+	useFrappePostCall,
+	useFrappeMutation,
+} from '@/data'
+import type { FrappeError } from '@/data'
+import { courseOutlineQuery } from '@/data/queries/courses'
+import { resourceErrorMessage } from '@/utils/resource'
+import { useRouter } from 'vue-router'
+import CertificationLinks from '@/components/CertificationLinks.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
+import VideoPreview from '@/components/VideoPreview.vue'
+import CourseIncludes from '@/components/Courses/CourseIncludes.vue'
+import { redirectToLogin } from '@/utils/login'
+import { openExternal } from '@/utils/openExternal'
+import { studentViewQuery } from '@/composables/useStudentView'
+import type { CourseRecord, SessionUser } from '@/types'
+import { certificateOffer } from '@/utils/courseForm'
+
+const router = useRouter()
+const user = inject<SessionUser>('$user')!
+const readOnlyMode = (window as Window & { read_only_mode?: boolean })
+	.read_only_mode
+
+const props = defineProps<{
+	course: CourseRecord
+	/** Student view: shows the card as a learner in that state would. */
+	preview?: 'not-enrolled' | 'enrolled' | null
+}>()
+
+// `done` is called when the enrollment ended without opening a lesson, so the button stops loading.
+const emit = defineEmits<{ enroll: [done: () => void] }>()
+
+// The server answers a preview as a learner in that mode; an enrolled preview
+// shows as enrolled while its own enrollment is still being created.
+const membership = computed(() => {
+	if (props.preview === 'enrolled') {
+		return props.course.data?.membership ?? { progress: 0 }
+	}
+	// Shown as not enrolled whatever the course holds: Student view keeps this look while Enroll
+	// Now opens the first lesson, when the course may already have come back as enrolled.
+	if (props.preview === 'not-enrolled') return null
+	return props.course.data?.membership ?? null
+})
+
+const { call } = useFrappe()
+const enrolling = ref(false)
+// Leaving the page while the enrollment is still on its way: the lesson must not open after.
+let left = false
+onBeforeUnmount(() => (left = true))
+
+// Student view enrolls its author itself; the button loads meanwhile, as it does for a learner.
+function enrollInPreview() {
+	if (enrolling.value) return
+	enrolling.value = true
+	emit('enroll', () => (enrolling.value = false))
+}
+
+function enrollStudent() {
+	if (enrolling.value) return
+	if (!user.data) {
+		toast.warning(__('You need to login first to enroll for this course'))
+		setTimeout(() => {
+			redirectToLogin()
+		}, 500)
+		return
+	}
+	const courseName = props.course.data?.name
+	if (!courseName) return
+	enrolling.value = true
+	call
+		.post('lms.lms.enrollments.courses.enroll_in_course', {
+			course: courseName,
+		})
+		.then(() => {
+			if (left) return
+			// Nothing to open: the card shows the course as enrolled instead.
+			if (!openFirstLesson(router, props.course.data)) {
+				enrolling.value = false
+				props.course.reload()
+			}
+		})
+		.catch((err: FrappeError) => {
+			// Reset only on failure: success opens the first lesson.
+			enrolling.value = false
+			const msg = resourceErrorMessage(err, 'Error')
+			toast.warning(__(msg))
+			console.error(err)
+		})
+}
+
+const priceLabel = computed<string>(() => {
+	if (props.course.data?.paid_course) return props.course.data?.price || ''
+	return __('Free')
+})
+
+const certificateKind = computed(() => certificateOffer(props.course.data))
+
+const progress = computed<number>(() => membership.value?.progress ?? 0)
+
+// The stored progress lags lesson edits, so count the outline's completed flags.
+const outline = useFrappeQuery(
+	courseOutlineQuery(
+		() => (props.course.data?.membership ? props.course.data.name : null),
+		{ progress: true, studentView: () => props.preview }
+	)
+)
+
+const lessonCounts = computed(() => {
+	const lessons = (outline.data.value?.message || []).flatMap(
+		(c) => c.lessons || []
+	)
+	return {
+		total: lessons.length,
+		completed: lessons.filter((l) => l.is_complete).length,
+	}
+})
+
+const lessonsCompletedLabel = computed<string>(() => {
+	const { completed, total } = lessonCounts.value
+	return total === 1
+		? __('{0} of 1 lesson completed').format(completed)
+		: __('{0} of {1} lessons completed').format(completed, total)
+})
+
+// An evaluated certificate is booked from CertificationLinks instead.
+const canGetCertificate = computed<boolean>(() => {
+	const course = props.course.data
+	const membership = course?.membership
+	return Boolean(
+		course?.enable_certification &&
+			!course.evaluation &&
+			(!course.paid_certificate || membership?.purchased_certificate) &&
+			(membership?.progress ?? 0) >= 100
+	)
+})
+
+const { call: createCertificate, loading: certificateLoading } =
+	useFrappePostCall<{ message: { name: string; template: string } }>(
+		'lms.lms.certificates.issuing.create_certificate'
+	)
+
+const certificateCreate = useFrappeMutation({
+	run: () => createCertificate({ course: props.course.data?.name }),
+	onSuccess({ message }) {
+		openExternal(
+			`/api/method/frappe.utils.print_format.download_pdf?doctype=LMS+Certificate&name=${
+				message.name
+			}&format=${encodeURIComponent(message.template)}&no_letterhead=1`
+		)
+	},
+})
+
+const fetchCertificate = () => {
+	if (certificateLoading.value) return
+	certificateCreate.run()
+}
+
+// The server's author rule: the owner, an Editor or a Moderator.
+const isAdmin = computed<boolean>(() => Boolean(props.course.data?.can_edit))
+
+const actsAsLearner = computed<boolean>(
+	() => Boolean(props.preview) || !isAdmin.value
+)
+</script>
