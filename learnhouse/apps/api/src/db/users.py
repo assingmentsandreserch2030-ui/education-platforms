@@ -1,0 +1,341 @@
+import json
+from typing import Literal, Optional, TYPE_CHECKING
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, computed_field, field_validator, model_validator
+from pydantic import Field as PydanticField
+from sqlmodel import Field, SQLModel
+from sqlalchemy import JSON, Boolean, Column, Index
+from sqlalchemy.dialects.postgresql import JSONB
+from src.db.roles import RoleRead
+
+if TYPE_CHECKING:
+    from src.db.organizations import OrganizationRead
+
+
+
+class UserBase(SQLModel):
+    username: str
+    first_name: str
+    last_name: str
+    email: EmailStr
+    avatar_image: Optional[str] = ""
+    bio: Optional[str] = ""
+    details: Optional[dict] = Field(default_factory=dict, sa_column=Column(JSON))
+    profile: Optional[dict] = Field(default_factory=dict, sa_column=Column(JSON))
+    extra_metadata: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
+
+# Free-form profile fields are stored as-is and returned on every profile and
+# member read, so each one is capped by its serialized size.
+MAX_PROFILE_FIELD_BYTES = 64 * 1024
+
+
+def _check_profile_field_size(value):
+    if value is None:
+        return value
+    raw = value if isinstance(value, str) else json.dumps(value, default=str)
+    if len(raw.encode("utf-8")) > MAX_PROFILE_FIELD_BYTES:
+        raise ValueError(f"must be at most {MAX_PROFILE_FIELD_BYTES // 1024} KB")
+    return value
+
+
+class UserCreate(UserBase):
+    first_name: str = ""
+    last_name: str = ""
+    password: str
+    # Answers to the org's admin-defined signup fields, keyed by field key.
+    #
+    # SECURITY: this is the ONLY free-form data a public signup may store. The
+    # inherited ``extra_metadata`` field is stripped on the signup paths (see
+    # services/users/users.py); otherwise an anonymous request could write an
+    # arbitrary blob. Values here are validated against the org's declared
+    # fields before anything is stored, as that org's answers.
+    custom_fields: Optional[dict] = None
+
+    _cap_profile_fields = field_validator("bio", "details", "profile")(
+        _check_profile_field_size
+    )
+
+
+class UserUpdate(UserBase):
+    username: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    # SECURITY: must be EmailStr (not str) so the user-profile update path
+    # validates the format. UserBase already types email as EmailStr; this
+    # redeclaration is kept only to signal it is a required field on update.
+    email: EmailStr
+    avatar_image: Optional[str] = ""
+    bio: Optional[str] = ""
+    details: Optional[dict] = Field(default_factory=dict)
+    profile: Optional[dict] = Field(default_factory=dict)
+    extra_metadata: Optional[dict] = None
+    # Re-authentication for an email change (never stored): the current
+    # password, or a two-factor code for accounts that have no password.
+    current_password: Optional[str] = None
+    mfa_code: Optional[str] = None
+
+    _cap_profile_fields = field_validator("bio", "details", "profile")(
+        _check_profile_field_size
+    )
+
+
+class UserUpdatePassword(SQLModel):
+    old_password: str
+    new_password: str
+
+
+class UserRead(UserBase):
+    # SECURITY/ROBUSTNESS: a response model must not re-validate what is already
+    # stored. EmailStr (email-validator) rejects special-use names such as
+    # ".local", so one anonymized account ("deleted-user-<id>@anonymized.local",
+    # written by the GDPR scrub) turned every endpoint that returns its org's
+    # members into a 500: the members list, the CSV export, course learners.
+    # Addresses are validated where they enter the system (UserCreate,
+    # UserUpdate, the auth and admin request bodies), not on the way out.
+    email: str
+    id: int
+    user_uuid: str
+    email_verified: bool = False
+    last_login_at: Optional[str] = None
+    signup_method: Optional[str] = None
+    is_backoffice_staff: bool = False
+    # The signed-in user's own interface choices (theme…), see UserPreferences.
+    ui_preferences: Optional[dict] = None
+
+    @field_validator("ui_preferences", mode="before")
+    @classmethod
+    def _without_favorites(cls, value):
+        # Favorites name courses from every org the person has worked in, and
+        # this model also reaches other people (an org's admins, "view as
+        # learner"). They are read from /users/me/preferences only.
+        if isinstance(value, dict) and "favorites" in value:
+            return {k: v for k, v in value.items() if k != "favorites"}
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_staff_flag(cls, data):
+        # Session data cached before the Backoffice rename carries only
+        # ``is_superadmin``; read it so a stale cache entry can't lock staff out.
+        if isinstance(data, dict) and "is_backoffice_staff" not in data and "is_superadmin" in data:
+            data = {**data, "is_backoffice_staff": bool(data["is_superadmin"])}
+        return data
+
+    # Deprecated: the pre-Backoffice name of ``is_backoffice_staff``. Shipped
+    # mobile and desktop builds still read it; drop it once they no longer do.
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def is_superadmin(self) -> bool:
+        return self.is_backoffice_staff
+
+
+UiTheme = Literal["light", "dark"]
+
+MAX_FAVORITES = 100
+
+
+class SidebarFavorite(BaseModel):
+    """Something a member starred in the dashboard sidebar.
+
+    ``ref`` is a course uuid or the key of a dashboard page, never an address:
+    the web app decides where a key leads. ``label`` and ``image`` are what it
+    looked like when starred, so the sidebar can draw it without a lookup.
+    """
+
+    org_id: int
+    kind: Literal["course", "page"]
+    ref: str = PydanticField(min_length=1, max_length=200)
+    label: str = PydanticField(default="", max_length=300)
+    image: Optional[str] = PydanticField(default=None, max_length=300)
+
+
+class UserPreferences(BaseModel):
+    """Interface preferences that follow the user across browsers and devices.
+
+    Only what the client may set is modelled; unknown keys in the stored blob
+    are ignored on read. ``theme`` is None until the user picks one (the web
+    app then keeps the per-browser choice, light by default). ``favorites``
+    spans every organization the user is in.
+    """
+
+    theme: Optional[UiTheme] = None
+    favorites: list[SidebarFavorite] = []
+
+
+class UserPreferencesUpdate(BaseModel):
+    """A partial update: only the fields sent are changed."""
+
+    theme: Optional[UiTheme] = None
+    # The whole list: it replaces the stored one.
+    favorites: Optional[list[SidebarFavorite]] = PydanticField(default=None, max_length=MAX_FAVORITES)
+
+
+class UserReadPublic(SQLModel):
+    """User model for public-facing endpoints; excludes sensitive fields.
+
+    SECURITY: This is the view returned to *any* authenticated user when they
+    look up *another* user (by id/uuid/username, or via usergroup member lists).
+    It must therefore NOT inherit from ``UserBase``, because ``UserBase`` (and
+    ``UserRead``) expose PII / internal fields (``email``, ``signup_method``,
+    ``is_backoffice_staff``, ``extra_metadata``) that would leak to anyone who can
+    enumerate user ids. ``details`` and ``profile`` ARE included: they are the
+    user's own public profile content (bio extension, links, etc.) that the
+    public profile page renders, so they are intentionally exposed.
+    """
+    id: int
+    user_uuid: str
+    username: str
+    first_name: str
+    last_name: str
+    email_verified: bool = False
+    avatar_image: Optional[str] = ""
+    bio: Optional[str] = ""
+    details: Optional[dict] = None
+    profile: Optional[dict] = None
+
+
+class UserReadAuthor(SQLModel):
+    """Minimal author projection for community comments/discussions.
+
+    SECURITY: comment/discussion authors are returned to *every* reader of a
+    thread (often anonymous). It must therefore expose ONLY the fields needed to
+    render an author chip, never ``email``, ``is_backoffice_staff``, ``signup_method``
+    or the raw ``details``/``profile``/``extra_metadata`` blobs that ``UserRead``
+    carries. The frontend reads only id/user_uuid/username/name/avatar.
+    """
+    id: int
+    user_uuid: str
+    username: str
+    first_name: str
+    last_name: str
+    avatar_image: Optional[str] = ""
+
+
+class OrgMemberUserRead(SQLModel):
+    """A member as seen by an org admin (members list, admin-token user reads).
+
+    SECURITY: ``User`` is a global account shared across every org it joins.
+    Its ``extra_metadata`` column is account data and ``is_backoffice_staff`` is
+    platform-level. An org admin must see neither, so this view drops
+    ``is_backoffice_staff``, and ``extra_metadata`` here is the person's answers
+    to the viewing org's own signup fields (see ``for_org``), never the column.
+    ``signup_method``/``last_login_at`` stay: the members table renders them.
+    """
+    id: int
+    user_uuid: str
+    username: str
+    first_name: str
+    last_name: str
+    email: str
+    email_verified: bool = False
+    avatar_image: Optional[str] = ""
+    bio: Optional[str] = ""
+    details: Optional[dict] = None
+    profile: Optional[dict] = None
+    extra_metadata: Optional[dict] = None
+    last_login_at: Optional[str] = None
+    signup_method: Optional[str] = None
+
+    @classmethod
+    def for_org(cls, user, answers: Optional[dict]) -> "OrgMemberUserRead":
+        """Build the view with the member's signup answers to the viewing org
+        (``services/orgs/signup_answers.py``) as ``extra_metadata``."""
+        read = cls.model_validate(user, from_attributes=True)
+        read.extra_metadata = dict(answers or {})
+        return read
+
+
+class PublicUser(UserRead):
+    pass
+
+
+class UserRoleWithOrg(BaseModel):
+    role: RoleRead
+    org: "OrganizationRead"
+
+
+class UserSession(BaseModel):
+    user: UserRead
+    roles: list[UserRoleWithOrg]
+    # Set only while an impersonation acts as this user: who, in
+    # which org, in which mode, until when (drives the web app's banner).
+    impersonation: Optional[dict] = None
+
+
+class AnonymousUser(SQLModel):
+    id: int = 0
+    user_uuid: str = "user_anonymous"
+    username: str = "anonymous"
+
+class InternalUser(SQLModel):
+    id: int = 0
+    user_uuid: str = "user_internal"
+    username: str = "internal"
+
+
+class APITokenUser(SQLModel):
+    """
+    Represents an authenticated API token request.
+    Used to identify requests made with API tokens instead of user sessions.
+    """
+    id: int = 0  # Token ID
+    user_uuid: str = "apitoken_user"  # Will be set to token_uuid
+    username: str = "api_token"
+    org_id: int  # CRITICAL: Organization scope - token can only access this org
+    rights: Optional[dict] = None  # Token's rights/permissions
+    token_name: str = ""
+    created_by_user_id: int = 0  # User who created the token
+
+
+class BackofficeAPITokenUser(SQLModel):
+    """Represents an authenticated cross-org backoffice API token request.
+
+    Deliberately NOT a subclass of APITokenUser, so existing
+    ``isinstance(user, APITokenUser)`` org-scope checks continue to reject
+    org tokens unchanged, while backoffice tokens are handled via their own
+    type and the ``require_backoffice`` dependency.
+    """
+    id: int = 0  # BackofficeAPIToken.id (NOT a user id)
+    user_uuid: str = "satoken_user"  # set to token_uuid
+    username: str = "backoffice_api_token"
+    token_name: str = ""
+    created_by_user_id: int = 0  # the backoffice user who minted it
+
+
+class User(UserBase, table=True):
+    __table_args__ = (
+        Index("ix_user_email", "email"),
+        {"extend_existing": True},
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    password: str = ""
+    user_uuid: str = Field(default="", index=True)
+    email_verified: bool = False
+    email_verified_at: Optional[str] = None
+    failed_login_attempts: int = 0
+    locked_until: Optional[str] = None
+    last_login_at: Optional[str] = None
+    last_login_ip: Optional[str] = None
+    signup_method: Optional[str] = None
+    # The column keeps its pre-Backoffice name for zero-downtime deploys: pods
+    # still on the previous release read user.is_superadmin on every auth check
+    # during a rolling update. A later expand/contract migration renames it.
+    is_backoffice_staff: bool = Field(
+        default=False,
+        sa_column=Column("is_superadmin", Boolean, nullable=False, default=False),
+    )
+    password_changed_at: Optional[datetime] = Field(default=None)
+    # Interface preferences (UserPreferences); kept out of UserBase so the
+    # profile update endpoint can't write it.
+    ui_preferences: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
+    creation_date: str = ""
+    update_date: str = ""
+
+
+# Rebuild models to resolve forward references after all classes are defined
+def rebuild_models():
+    from src.db.organizations import OrganizationRead  # noqa: F401
+    UserRoleWithOrg.model_rebuild()
+    UserSession.model_rebuild()
+
+rebuild_models()

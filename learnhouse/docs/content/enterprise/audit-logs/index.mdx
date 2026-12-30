@@ -1,0 +1,87 @@
+---
+title: "Audit Logs"
+description: "Review who changed what in your LearnHouse organization with audit logs: what is recorded, how payloads are redacted, filters, CSV export and the API."
+seoTitle: "LMS Audit Logs: Track Changes and Export CSV – LearnHouse"
+---
+
+import { Callout } from '@/components/mdx'
+
+# Audit Logs
+
+Audit logs record the changes people make in your organization, so administrators can see who did what and when. Use them for compliance, security reviews and troubleshooting.
+
+<Callout>
+Audit logs need the Business or Enterprise plan on LearnHouse Cloud, or the [Enterprise Edition](/enterprise) when self-hosted. On a self-hosted EE instance every organization is logged, whatever its plan.
+<PlanCta plan="Business" />
+</Callout>
+
+## Where to find them
+
+Go to **Members** → **Audit Logs** in the dashboard. Only the **Admin** role can open them (Maintainers cannot), and the organization's [two-factor policy](/platform/users/two-factor) applies.
+
+<img src="/img/pages/enterprise/audit-logs.webp" alt="The Audit Logs tab with its search and filters, and a list of events with their time, actor, outcome and channel" width={1600} height={900} style={{ borderRadius: 10 }} />
+
+## What gets recorded
+
+LearnHouse records every `POST`, `PUT`, `PATCH` and `DELETE` request made by a signed-in member of the organization, by a Backoffice staff member, or by one of the organization's API tokens. Read-only requests are not recorded, and neither are anonymous requests or health checks.
+
+| Field | Description |
+| --- | --- |
+| User | Who made the change (ID, username and avatar) |
+| Action | The method and path, for example `PUT /api/v1/courses/course_123` |
+| Method | `POST`, `PUT`, `PATCH` or `DELETE` |
+| Path | The request path |
+| Resource | The kind of item affected, taken from the path (for example `courses` or `users`) |
+| Resource ID | The specific item, when the path has one |
+| Status code | The HTTP response status |
+| IP address | Where the request came from |
+| Timestamp | When it happened |
+| Payload | The request body, with sensitive fields removed |
+
+## Sensitive data
+
+Before a payload is stored, any field whose name contains `password`, `secret`, `token`, `api_key`, `apikey`, `private_key`, `credential`, `code`, `otp`, `reset` or `mfa` is **removed**, at any depth.
+
+Some payloads are not stored in full:
+
+- Bodies larger than 64 KB, and file uploads (multipart forms), are not read. The log notes that the payload was omitted.
+- Stored payloads larger than 8 KB are replaced by an omission marker.
+
+## Searching and filtering
+
+| Control | Options |
+| --- | --- |
+| Search box | Actions, people, targets and IP addresses |
+| **Date range** | **All time**, **Today**, **Last 7 days**, **Last 30 days**, **Last 90 days** or **Custom range** |
+| **Actor** | **Everyone**, or one person |
+| **Category** | **All categories**, or one kind of event |
+| **Target type** | **All targets**, or one kind of item |
+| **Outcome** | **Any outcome**, **Success**, **Denied** or **Failed** |
+| **Channel** | **Any channel**, or where the change came from, such as the dashboard, an API token or Atlas |
+
+Click a row to open its **Event details**: what changed, who did it, on what, and related events. Use **Refresh** to load new entries.
+
+## Export
+
+**Export** downloads the logs matching your filters, newest first, up to 50,000 rows. Choose **Export CSV** or **Export JSON**. Each row has the event, its outcome, the actor, the target, what changed, and the IP address, device, method, path and status code of the request.
+
+## Retention
+
+Events are kept for **1 year** by default, then deleted automatically. To change this, an Admin clicks **Retention** and sets **Keep events for** to 30, 90 or 180 days, 1 year or 2 years. Self-hosted instances can also choose 3 years.
+
+A shorter period deletes older events at the next cleanup, which runs every 6 hours. This can't be undone, so export what you need first.
+
+## How logging works
+
+Entries are first queued in Redis, then written to the database in batches every 60 seconds, so logging does not slow requests down. New entries can take up to a minute to appear.
+
+<Callout type="warning">
+Audit logging needs Redis. If Redis is not configured, nothing is recorded.
+</Callout>
+
+## API
+
+Admins can also read the logs with a signed-in session (API tokens are not accepted):
+
+- `GET /api/v1/ee/audit_logs/?org_id=...` with `offset`, `limit` (up to 100) and the filters `user_id`, `username`, `name`, `action`, `resource`, `status_code`, `ip_address`, `start_date` and `end_date`.
+- `GET /api/v1/ee/audit_logs/export` for the CSV.

@@ -1,0 +1,132 @@
+---
+description: "Set up LMS analytics in LearnHouse, choose what to track and how long to keep it, and download raw events for LMS reporting."
+---
+
+# Analytics
+
+Use LearnHouse analytics to see how many people visit your school, which courses people finish and where learners stop.
+
+| View | Where to start |
+| --- | --- |
+| [Analytics dashboard](/platform/analytics/dashboard) | Open **Analytics** in the dashboard for eight tabs: **Overview**, **Learners**, **Courses**, **Engagement**, **Traffic**, **Search**, **Sales** and **Features**. |
+| [Course analytics](/platform/analytics/course-analytics) | Open a course in the dashboard and select **Analytics** to compare progress across chapters and activities. |
+| [Learner analytics](/platform/users/learner-analytics) | Open a member's record from **Users** to review their courses, assignments, sign-ins and certificates. |
+
+## Availability
+
+You need permission to update the organization to read analytics or change the settings.
+
+| Feature | Minimum LearnHouse Cloud plan |
+| --- | --- |
+| All eight dashboard tabs, report exports and analytics settings | Standard |
+| Advanced cards within the tabs | Pro |
+| Course analytics and individual learner records | Pro |
+| Keep data for 2 or 3 years | Business |
+| Keep data for 5 or 7 years, or download raw events | Enterprise |
+
+Self-hosted instances need the [Enterprise Edition](/enterprise) with the relevant features licensed. With analytics enabled, self-hosted admins can keep up to seven years of data and download raw events. The open source edition does not include analytics.
+
+## Settings
+
+Go to **Settings** → **Analytics** or follow the retention link in the [analytics dashboard](/platform/analytics/dashboard). You can edit all four sections before saving your changes.
+
+### Privacy & retention
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Data retention** | Sets how long to keep analytics events. | **1 year** |
+| **Count visitors who aren't signed in** | Include public activity such as page views from visitors who are not signed-in members. | On |
+| **Store visitor country** | Record the country when your hosting provider supplies it. | On |
+| **Leave admins and maintainers out of stats** | Skip page, course and activity views, study time and video progress for people who can update the organization. This does not exclude their enrollments. | Off |
+| **Respect Do Not Track** | Ignore browser activity when the browser sends Do Not Track or Global Privacy Control. | Off |
+
+| Retention period | Minimum Cloud plan |
+| --- | --- |
+| **90 days**, **6 months** or **1 year** | Standard |
+| **2 years** or **3 years** | Business |
+| **5 years** or **7 years** | Enterprise |
+
+Before saving a shorter period, check the total event count, the oldest event date and how many events fall outside the new period. The next daily cleanup deletes older data. If you switch to a plan with a shorter limit, cleanup follows that limit even if you selected a longer period.
+
+**What we collect** explains how LearnHouse counts visitors and links back to the dashboard with **Open analytics**.
+
+### What to track
+
+All categories start on. Turn off a category to stop recording new activity in that group.
+
+| Category | Examples |
+| --- | --- |
+| **Page views** | Pages opened and where visitors came from. |
+| **Courses & progress** | Course and activity views, study time, video progress, enrollments, completions and certificates. |
+| **Assessments** | Assignment, quiz and code exercise submissions and assignment grades. |
+| **Search** | Search terms and result counts. |
+| **Community & messages** | Discussions, comments, reactions and messages sent. |
+| **Plays & boards** | Plays and boards people open or create. |
+| **Store & payments** | Offer views, purchases and refunds. |
+| **AI assistant** | Assistant opens and messages sent, not message content. |
+| **Podcasts & library** | Episode plays, listening progress and library items opened. |
+| **Live sessions** | People joining sessions. |
+| **Learning paths** | Path views, enrollments and completions. |
+
+Turning off categories does not disable tracking for sign-ups, sign-ins, invitations or email nudges.
+
+### Filters
+
+| Setting | What it does |
+| --- | --- |
+| **Bot filtering** | **Standard** (default) drops known bots and crawlers. **Strict** also drops requests that do not look like a browser and can miss some real visitors. |
+| **Exclude email domains** | Leave out activity from members whose email addresses match a listed domain or its subdomains. |
+| **Exclude IP addresses** | Ignore browser visits from a single address or a network. |
+
+Enter a domain, address or network and select **Add**. Each list accepts up to 50 entries.
+
+### Your data
+
+| Action | What it does |
+| --- | --- |
+| **Download raw events** | Export individual events rather than the totals in a dashboard report. On LearnHouse Cloud this requires Enterprise. |
+| **Delete analytics data** | Select **Delete all data** and confirm to permanently remove all analytics events and summaries for this organization. Your settings stay in place. |
+
+For a raw export, choose a **Period** of 7, 30, 90 or 365 days if shorter than your retention period, or select **Everything kept**. Under **Events**, select one category or **All events**. Under **Format**, choose CSV for a spreadsheet or JSON for one event per line in a `.jsonl` file.
+
+## How it works
+
+The web app sends browsing activity in batches to `POST /api/v1/signals/batch`. For study time, video progress and AI assistant opens, LearnHouse counts only signed-in members. The server also records actions such as enrollments, course completions and payments. LearnHouse stores analytics in its own PostgreSQL database, not in a third-party analytics service. Each report of time spent on an activity counts for at most four hours. A background job refreshes summaries every five minutes and checks retention once a day. Collection settings can take up to a minute to refresh across servers.
+
+| Dashboard results | Time in the server cache |
+| --- | --- |
+| Most dashboard and course cards | 1 minute |
+| Advanced cards | 5 minutes, except **Where learners stop** on **Courses** (1 minute) |
+| Detail lists, including **Top learners** and **Recent enrollments** in a course | 30 seconds |
+| Live count and its list | Not cached |
+
+If Redis is unavailable, the dashboard reads directly from PostgreSQL.
+
+## Privacy
+
+- **No cookies.** A random ID kept in the browser tab groups the events of one visit.
+- **No stored IP addresses.** Visitors who are signed out or aren't members are counted with an ID that changes every day and differs between organizations. LearnHouse makes it from a shortened IP address, which it doesn't store.
+- **Country only.** The country comes from a header your CDN or proxy adds (`cf-ipcountry`, `x-vercel-ip-country`, `cloudfront-viewer-country` or `x-country-code`). LearnHouse never looks up IP addresses.
+- **Members' activity is linked to their account**, so admins can follow their progress.
+
+## API access
+
+Admins can use `GET` to read settings and `PUT` to update them at `/api/v1/analytics/settings`. Where raw exports are available, `GET /api/v1/analytics/export/events` defaults to the last 30 days in CSV.
+
+## Setting up analytics on a self-hosted instance
+
+With an active [Enterprise Edition](/enterprise) license, the database migrations set up analytics storage. The summary and retention job runs inside the API. Set `LEARNHOUSE_ANALYTICS_MAINTENANCE=false` only if you run that job somewhere else.
+
+### Migrating from Tinybird
+
+Earlier versions stored analytics in Tinybird. To keep that history (Tinybird kept 365 days), run the import once from `apps/api` on the API host, after the migrations:
+
+```bash
+LEARNHOUSE_TINYBIRD_API_URL=https://api.europe-west2.gcp.tinybird.co \
+LEARNHOUSE_TINYBIRD_READ_TOKEN=your-read-token \
+python ee/scripts/import_tinybird_analytics.py [--days 365] [--dry-run]
+```
+
+It works one day at a time and skips days it has already imported, so you can stop it and run it again. Unknown events and properties are dropped and IP addresses are not carried over. Once it finishes, you can remove the Tinybird variables and your Tinybird workspace.
+
+See [Environment Variables](/self-hosting/configuration/environment-variables) for the full list.

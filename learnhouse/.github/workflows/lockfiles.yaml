@@ -1,0 +1,185 @@
+name: Lockfiles
+
+# Manifests are the source of truth; lockfiles are derived from them. When the
+# two disagree, every frozen install downstream fails (the Docker build, the
+# web lint, the API tests) with an error that says nothing about the cause:
+#
+#   error: lockfile had changes, but lockfile is frozen
+#
+# apps/web used to carry a second lockfile for another package manager, which
+# is how Renovate ended up regenerating that one and never bun.lock. Only
+# bun.lock remains, but a hand-edited version bump still regenerates nothing.
+# This job closes that gap: it verifies every lockfile, and on bot PRs it
+# commits the regenerated ones back to the branch.
+
+on:
+  pull_request:
+    paths:
+      - "**/package.json"
+      - "**/bun.lock"
+      - "apps/api/pyproject.toml"
+      - "apps/api/uv.lock"
+      - ".bun-version"
+      - "scripts/lockfiles.sh"
+      - ".github/workflows/lockfiles.yaml"
+  push:
+    branches:
+      - dev
+    paths:
+      - "**/package.json"
+      - "**/bun.lock"
+      - "apps/api/pyproject.toml"
+      - "apps/api/uv.lock"
+      - ".bun-version"
+      - "scripts/lockfiles.sh"
+      - ".github/workflows/lockfiles.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# See api-lint.yaml: one live run per PR, dev runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lockfiles:
+    name: Lockfiles in sync
+    runs-on: ubuntu-latest
+    env:
+      # Auto-fix applies to dependency-bot PRs raised on a branch in this repo.
+      # Fork PRs get a read-only token, and human PRs should see the failure
+      # rather than have a commit appear underneath them.
+      AUTOFIX: >-
+        ${{ github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && endsWith(github.event.pull_request.user.login, '[bot]') }}
+    outputs:
+      regenerated: ${{ steps.pack.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The head commit, not the merge commit, so the regenerated
+          # lockfiles apply to the branch. A SHA rather than the branch name:
+          # a ref taken from the event payload is attacker-controlled.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # The install below runs what the PR's dependencies ship, so this
+          # job holds no token that can write: the `push` job has it.
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # No setup-python step: `uv lock` resolves from package metadata and
+      # never needs an interpreter.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
+
+      - name: Cache bun install cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-lockfiles-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: bun-lockfiles-${{ runner.os }}-
+
+      - name: Check lockfiles
+        id: check
+        continue-on-error: true
+        run: scripts/lockfiles.sh --check
+
+      - name: Regenerate lockfiles
+        if: steps.check.outcome == 'failure'
+        run: scripts/lockfiles.sh
+
+      - name: Pack the regenerated lockfiles
+        id: pack
+        if: steps.check.outcome == 'failure' && env.AUTOFIX == 'true'
+        run: |
+          git add -A -- '*bun.lock' apps/api/uv.lock
+          if git diff --cached --quiet; then
+            echo "Nothing to commit: the drift is outside the lockfiles."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/lockfiles"
+          git diff --cached --binary > "$RUNNER_TEMP/lockfiles/lockfiles.patch"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: steps.pack.outcome == 'success'
+        with:
+          name: lockfiles
+          path: ${{ runner.temp }}/lockfiles/lockfiles.patch
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Report
+        if: steps.check.outcome == 'failure' && steps.pack.outcome != 'success'
+        run: |
+          echo "::error::Lockfiles are out of date. Run scripts/lockfiles.sh and commit the result."
+          exit 1
+
+  # A separate machine: nothing the PR's dependencies ran can reach the token.
+  # It installs nothing and runs no script from the branch.
+  push:
+    name: Push regenerated lockfiles
+    needs: lockfiles
+    if: needs.lockfiles.outputs.regenerated == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lockfiles
+          path: ${{ runner.temp }}/lockfiles
+
+      - name: Commit the regenerated lockfiles
+        env:
+          PATCH: ${{ runner.temp }}/lockfiles/lockfiles.patch
+          # Never interpolated into the script body, since a branch name is
+          # attacker-controlled text.
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HAS_PAT: ${{ secrets.LOCKFILE_SYNC_TOKEN != '' }}
+          # A commit pushed with GITHUB_TOKEN does not start a new CI run, so
+          # the rest of the PR's checks would stay red on the stale SHA. Set
+          # LOCKFILE_SYNC_TOKEN (a PAT or app token with `contents: write`) to
+          # have the fix re-trigger them.
+          PUSH_TOKEN: ${{ secrets.LOCKFILE_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          git apply --index "$PATCH"
+          # The patch comes from the job that ran the dependencies' code: only
+          # changes to existing lockfiles are taken from it.
+          bad="$(git diff --cached --raw --no-renames | awk -F'\t' '
+            { split($1, m, " ") }
+            m[1] != ":100644" || m[2] != "100644" || m[5] != "M" ||
+            $2 !~ /(^|\/)bun\.lock$/ && $2 != "apps/api/uv.lock" { print }')"
+          if [ -n "$bad" ]; then
+            echo "::error::Unexpected changes, not pushed:"
+            echo "$bad"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(deps): regenerate lockfiles"
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/${HEAD_REF}"
+          {
+            echo "### Lockfiles regenerated"
+            echo
+            echo "The manifests in this PR were out of step with the lockfiles."
+            echo "The regenerated lockfiles have been pushed to the branch."
+            if [ "$HAS_PAT" != "true" ]; then
+              echo
+              echo "Pushed with \`GITHUB_TOKEN\`, so the other checks will not"
+              echo "re-run on their own; re-run them to see the new commit."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
